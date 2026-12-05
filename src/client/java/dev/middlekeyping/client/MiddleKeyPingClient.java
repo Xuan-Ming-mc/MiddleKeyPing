@@ -1,6 +1,7 @@
 package dev.middlekeyping.client;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
@@ -60,6 +61,7 @@ public final class MiddleKeyPingClient implements ClientModInitializer {
         });
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> PingManager.clear());
+        ClientEntityEvents.ENTITY_UNLOAD.register((entity, world) -> PingManager.removeEntity(world, entity.getUuid()));
         HudRenderCallback.EVENT.register(PingHudRenderer::render);
     }
 
@@ -68,7 +70,7 @@ public final class MiddleKeyPingClient implements ClientModInitializer {
             return;
         }
 
-        HitResult target = client.crosshairTarget;
+        HitResult target = PingTargeting.pick(client);
         String payload;
         PingMarker marker;
 
@@ -115,5 +117,15 @@ public final class MiddleKeyPingClient implements ClientModInitializer {
 
         PingManager.put(marker);
         client.getNetworkHandler().sendChatMessage(payload);
+    }
+
+    /** Returns the RGB outline color for a currently pinged entity, or -1 when unmarked. */
+    public static int getEntityPingColor(Entity entity) {
+        if (entity == null || !entity.getWorld().isClient()) {
+            return -1;
+        }
+        var marker = PingManager.entityMarker(
+                entity.getWorld().getRegistryKey().getValue(), entity.getUuid());
+        return marker == null ? -1 : PingColor.rgb(marker.senderId());
     }
 }

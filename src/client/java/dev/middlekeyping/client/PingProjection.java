@@ -23,36 +23,31 @@ public final class PingProjection {
         Vector3f cameraSpace = new Vector3f((float) relative.x, (float) relative.y, (float) relative.z);
         inverseRotation.transform(cameraSpace);
 
-        float tanHalfFov = (float) Math.tan(Math.toRadians(fov * 0.5F));
-        float aspect = width / (float) height;
-        float depth = cameraSpace.z;
-        boolean behindCamera = depth <= 0.01F;
-        if (behindCamera) {
-            depth = Math.max(0.01F, -depth);
-        }
-
-        float ndcX = -cameraSpace.x / (depth * tanHalfFov * aspect);
-        float ndcY = cameraSpace.y / (depth * tanHalfFov);
-        if (behindCamera) {
-            ndcX = -ndcX;
-            ndcY = -ndcY;
-            if (Math.abs(ndcX) < 0.01F && Math.abs(ndcY) < 0.01F) {
-                ndcY = -2.0F;
+        float cx = width * 0.5F;
+        float cy = height * 0.5F;
+        float halfFrameX = Math.max(1.0F, cx - EDGE_PADDING);
+        float halfFrameY = Math.max(1.0F, cy - EDGE_PADDING);
+        // Minecraft camera space: +Z forward, +X left, +Y up.
+        double dx = -cameraSpace.x;
+        double dy = -cameraSpace.y;
+        boolean behind = cameraSpace.z <= 0.0F;
+        if (!behind) {
+            double scale = cy / (cameraSpace.z * Math.tan(Math.toRadians(fov * 0.5)));
+            double offsetX = dx * scale;
+            double offsetY = dy * scale;
+            if (Math.abs(offsetX) <= halfFrameX && Math.abs(offsetY) <= halfFrameY) {
+                return new ScreenPoint((float) (cx + offsetX), (float) (cy + offsetY), false, true);
             }
+        } else if (Math.hypot(dx, dy) <= 1.0e-5 * Math.abs(cameraSpace.z)) {
+            // Directly behind has no unique turn direction. Pick a stable bottom edge.
+            dx = 0;
+            dy = 1;
         }
 
-        float screenX = width * 0.5F + ndcX * width * 0.5F;
-        float screenY = height * 0.5F - ndcY * height * 0.5F;
-        boolean onScreen = !behindCamera && screenX >= EDGE_PADDING && screenX <= width - EDGE_PADDING
-                && screenY >= EDGE_PADDING && screenY <= height - EDGE_PADDING;
-
-        screenX = clamp(screenX, EDGE_PADDING, width - EDGE_PADDING);
-        screenY = clamp(screenY, EDGE_PADDING, height - EDGE_PADDING);
-        return new ScreenPoint(screenX, screenY, behindCamera, onScreen);
-    }
-
-    private static float clamp(float value, float min, float max) {
-        return Math.max(min, Math.min(max, value));
+        // Intersect a ray from the screen centre with the inset frame. This preserves
+        // the direction even as the target crosses the camera plane or moves behind us.
+        double edgeScale = 1.0 / Math.max(Math.abs(dx) / halfFrameX, Math.abs(dy) / halfFrameY);
+        return new ScreenPoint((float) (cx + dx * edgeScale), (float) (cy + dy * edgeScale), behind, false);
     }
 
     public record ScreenPoint(float x, float y, boolean behindCamera, boolean onScreen) {

@@ -11,6 +11,46 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PingProjectionTest {
     @Test
+    void rearTargetsStayOnTheMatchingEdgeWithoutMirroring() {
+        PingProjection.ScreenPoint leftRear = project(1.0, 0.0, -20.0);
+        PingProjection.ScreenPoint rightRear = project(-1.0, 0.0, -20.0);
+        PingProjection.ScreenPoint aboveRear = project(0.0, 1.0, -20.0);
+        PingProjection.ScreenPoint deadBehind = project(0.0, 0.0, -20.0);
+
+        assertTrue(leftRear.behindCamera());
+        assertFalse(leftRear.onScreen());
+        assertEquals(18.0F, leftRear.x(), 0.01F, "left rear marker must reach the left edge");
+        assertEquals(782.0F, rightRear.x(), 0.01F);
+        assertEquals(18.0F, aboveRear.y(), 0.01F);
+        assertEquals(400.0F, deadBehind.x(), 0.01F);
+        assertEquals(432.0F, deadBehind.y(), 0.01F);
+    }
+
+    @Test
+    void shallowOffscreenRayMeetsTheFrameWithoutSlidingIntoTheCorner() {
+        PingProjection.ScreenPoint point = project(-100.0, 25.0, 2.0);
+        assertFalse(point.onScreen());
+        assertFalse(point.behindCamera());
+        assertEquals(782.0F, point.x(), 0.01F);
+        assertEquals(225.0F - 382.0F * 0.25F, point.y(), 0.01F);
+    }
+
+    @Test
+    void sideEdgeIsContinuousAsATargetPassesTheCameraPlane() {
+        PingProjection.ScreenPoint justInFront = project(-10, 2, 0.02);
+        PingProjection.ScreenPoint onPlane = project(-10, 2, 0);
+        PingProjection.ScreenPoint justBehind = project(-10, 2, -0.02);
+        assertEquals(782, justInFront.x(), 0.01F);
+        assertEquals(justInFront.x(), onPlane.x(), 0.01F);
+        assertEquals(justInFront.x(), justBehind.x(), 0.01F);
+        assertEquals(justInFront.y(), justBehind.y(), 0.01F);
+    }
+
+    private static PingProjection.ScreenPoint project(double x, double y, double z) {
+        return PingProjection.project(Vec3d.ZERO, new Quaternionf(), new Vec3d(x, y, z), 800, 450, 70);
+    }
+
+    @Test
     void aWorldPointStraightAheadRemainsCenteredAtDifferentViewAngles() {
         for (float yaw : new float[]{0.0F, 37.0F, -121.0F}) {
             for (float pitch : new float[]{-65.0F, 0.0F, 48.0F}) {
