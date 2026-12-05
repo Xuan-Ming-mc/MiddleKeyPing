@@ -6,8 +6,6 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.render.Camera;
 import net.minecraft.util.math.Vec3d;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 import java.util.Optional;
 
@@ -48,39 +46,20 @@ public final class PingHudRenderer {
             Vec3d target
     ) {
         Camera camera = client.gameRenderer.getCamera();
-        Vec3d relative = target.subtract(camera.getPos());
-        Quaternionf inverseRotation = new Quaternionf(camera.getRotation()).conjugate();
-        Vector3f cameraSpace = new Vector3f((float) relative.x, (float) relative.y, (float) relative.z);
-        inverseRotation.transform(cameraSpace);
-
         int width = client.getWindow().getScaledWidth();
         int height = client.getWindow().getScaledHeight();
         float fov = client.options.getFov().getValue().floatValue();
-        float tanHalfFov = (float) Math.tan(Math.toRadians(fov * 0.5F));
-        float aspect = width / (float) height;
-        float depth = -cameraSpace.z;
-        boolean behindCamera = depth <= 0.01F;
-        if (behindCamera) {
-            depth = Math.max(0.01F, -depth);
-        }
-
-        float ndcX = cameraSpace.x / (depth * tanHalfFov * aspect);
-        float ndcY = cameraSpace.y / (depth * tanHalfFov);
-        if (behindCamera) {
-            ndcX = -ndcX;
-            ndcY = -ndcY;
-            if (Math.abs(ndcX) < 0.01F && Math.abs(ndcY) < 0.01F) {
-                ndcY = -2.0F;
-            }
-        }
-
-        float screenX = width * 0.5F + ndcX * width * 0.5F;
-        float screenY = height * 0.5F - ndcY * height * 0.5F;
-        boolean onScreen = !behindCamera && screenX >= EDGE_PADDING && screenX <= width - EDGE_PADDING
-                && screenY >= EDGE_PADDING && screenY <= height - EDGE_PADDING;
-
-        screenX = clamp(screenX, EDGE_PADDING, width - EDGE_PADDING);
-        screenY = clamp(screenY, EDGE_PADDING, height - EDGE_PADDING);
+        PingProjection.ScreenPoint projection = PingProjection.project(
+                camera.getPos(),
+                camera.getRotation(),
+                target,
+                width,
+                height,
+                fov
+        );
+        float screenX = projection.x();
+        float screenY = projection.y();
+        boolean onScreen = projection.onScreen();
 
         ClientPlayerEntity player = client.player;
         double distance = player.getEyePos().distanceTo(target);
@@ -134,9 +113,5 @@ public final class PingHudRenderer {
                 context.fill(x + column, top, x + column + 1, top + columnHeight, MARKER_COLOR);
             }
         }
-    }
-
-    private static float clamp(float value, float min, float max) {
-        return Math.max(min, Math.min(max, value));
     }
 }

@@ -39,20 +39,24 @@ public final class MiddleKeyPingClient implements ClientModInitializer {
         });
 
         ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signedMessage, sender, params, timestamp) -> {
-            if (sender == null) {
-                return true;
+            PingMessageRouter.Result result = PingMessageRouter.receiveChat(
+                    message.getString(),
+                    signedMessage == null ? null : signedMessage.getSignedContent(),
+                    sender == null ? null : sender.getId(),
+                    sender == null ? null : sender.getName()
+            );
+            if (result.marker() != null) {
+                PingManager.put(result.marker());
             }
+            return result.allowDisplay();
+        });
 
-            String chatContent = signedMessage == null
-                    ? message.getString()
-                    : signedMessage.getSignedContent();
-            PingProtocol.ParsedPing parsed = PingProtocol.parse(chatContent);
-            if (parsed == null) {
-                return true;
+        ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
+            PingMessageRouter.Result result = PingMessageRouter.receiveGame(message.getString());
+            if (result.marker() != null) {
+                PingManager.put(result.marker());
             }
-
-            PingManager.put(parsed.toMarker(sender.getId(), sender.getName()));
-            return false;
+            return result.allowDisplay();
         });
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> PingManager.clear());
@@ -72,24 +76,34 @@ public final class MiddleKeyPingClient implements ClientModInitializer {
             Vec3d position = blockHit.getPos();
             marker = new PingMarker(
                     client.player.getUuid(),
-                    client.player.getName().getString(),
+                    client.player.getGameProfile().getName(),
                     client.world.getRegistryKey().getValue(),
                     PingMarker.Type.BLOCK,
                     position,
                     null
             );
-            payload = PingProtocol.block(marker.dimension(), position);
+            payload = PingProtocol.block(
+                    marker.dimension(),
+                    position,
+                    marker.senderId(),
+                    marker.senderName()
+            );
         } else if (target instanceof EntityHitResult entityHit && target.getType() == HitResult.Type.ENTITY) {
             Entity entity = entityHit.getEntity();
             marker = new PingMarker(
                     client.player.getUuid(),
-                    client.player.getName().getString(),
+                    client.player.getGameProfile().getName(),
                     client.world.getRegistryKey().getValue(),
                     PingMarker.Type.ENTITY,
                     null,
                     entity.getUuid()
             );
-            payload = PingProtocol.entity(marker.dimension(), entity.getUuid());
+            payload = PingProtocol.entity(
+                    marker.dimension(),
+                    entity.getUuid(),
+                    marker.senderId(),
+                    marker.senderName()
+            );
         } else {
             return;
         }
