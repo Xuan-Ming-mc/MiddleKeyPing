@@ -1,0 +1,5 @@
+{
+  "key.category.middlekeyping": "MiddleKeyPing",
+  "key.middlekeyping.ping": "Place ping",
+  "middlekeyping.message.too_long": "The ping code exceeds the chat length limit."
+}

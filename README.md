@@ -1,5 +1,13 @@
 # MiddleKeyPing
 
-A client-only Fabric mod for Minecraft 1.20.1. Players can mark the block or entity under their crosshair and share that marker with other players who have the mod installed.
+MiddleKeyPing is a client-only Fabric mod for Minecraft 1.20.1. Press the ping binding while pointing at a block or entity to share a marker with clients running the mod.
 
-Build with gradlew using Java 21 to run Gradle; the mod targets Java 17.
+## Controls
+
+The default ping binding is middle mouse button press. Change it under Options > Controls > Key Binds > MiddleKeyPing. The binding listens for a button press, not mouse-wheel scrolling.
+
+## Markers
+
+Markers show the sender's player name and your distance to the target. Block markers stay at the hit position; entity markers follow the entity while it is loaded. Each sender's newest marker replaces their previous one. Markers from other dimensions are hidden until you return to that dimension, and all markers clear when you disconnect.
+
+The marker code travels as an ordinary public chat message. Clients running MiddleKeyPing hide and parse it. Players without the mod will see the code, and servers that suppress, alter, or do not broadcast the message cannot relay markers.
