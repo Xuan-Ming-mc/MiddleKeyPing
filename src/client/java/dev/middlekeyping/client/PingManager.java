@@ -15,6 +15,10 @@ public final class PingManager {
         MARKERS.put(marker.senderId(), marker);
     }
 
+    public static void remove(UUID senderId) {
+        MARKERS.remove(senderId);
+    }
+
     public static Collection<PingMarker> markers() {
         return MARKERS.values();
     }

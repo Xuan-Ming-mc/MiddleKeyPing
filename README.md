@@ -8,6 +8,6 @@ The default ping binding is middle mouse button press. Change it under Options >
 
 ## Markers
 
-Markers show the sender's player name and your distance to the target. Block markers stay at the hit position; entity markers follow the entity while it is loaded. Each sender's newest marker replaces their previous one. Markers from other dimensions are hidden until you return to that dimension, and all markers clear when you disconnect.
+Markers show the sender's player name and your distance to the target. Block markers stay at the hit position; entity markers follow the entity while it is loaded. Each sender's newest marker replaces their previous one. Markers from other dimensions are hidden until you return to that dimension. A sender's marker clears when they leave the server, and all markers clear when your client disconnects.
 
 The marker code travels as an ordinary public chat message. Clients running MiddleKeyPing hide and parse it. Players without the mod will see the code, and servers that suppress, alter, or do not broadcast the message cannot relay markers.
