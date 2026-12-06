@@ -1,13 +1,63 @@
 # MiddleKeyPing
 
-MiddleKeyPing is a client-only Fabric mod for Minecraft 1.20.1. Press the ping binding while pointing at a block, entity, or dropped item within 128 blocks to share a marker with clients running the mod.
+MiddleKeyPing is a client-side ping mod for Minecraft: Java Edition 1.20.1 using Fabric. Mark blocks, entities, and dropped items for other players running the mod to see.
 
-## Controls
+## Installation
 
-The default ping binding is middle mouse button press. Press H to hide or show all ping markers; both bindings can be changed under Options > Controls > Key Binds > MiddleKeyPing. The ping binding listens for a button press, not mouse-wheel scrolling.
+### Requirements
 
-## Markers
+- Minecraft: Java Edition 1.20.1
+- Fabric Loader 0.15.11 or newer
+- Fabric API for Minecraft 1.20.1
+- Java 17 or newer
 
-Markers use a stable color derived from the sender's UUID and show the sender and your distance to the target. Block markers stay at the hit position and appear at the screen edge when outside your view. Entity markers follow and outline the entity on the client; they clear when that entity unloads. Each sender's newest marker replaces their previous one. Markers from other dimensions are hidden until you return to that dimension. A sender's marker clears when they leave the server, and all markers clear when your client disconnects.
+### Install the mod
 
-The marker code travels as an ordinary public chat message. This version sends an `MKP2` envelope with the sender identity so modded clients can still attribute markers when a server forwards formatted, unsigned, or system chat. It also accepts legacy `MKP1` markers when the chat event provides the sender. Players without this version of the mod may see the code, and servers that suppress, alter, or do not broadcast it cannot relay markers.
+1. Install Fabric Loader for Minecraft 1.20.1 and add the matching Fabric API release.
+2. Download the `MiddleKeyPing` JAR from the [Releases](https://github.com/Xuan-Ming-mc/MiddleKeyPing/releases) page.
+3. Place the JAR in your Minecraft `mods` folder.
+4. Launch the Fabric profile.
+
+MiddleKeyPing is client-only and does not need to be installed on the server. Each player who wants to send or see markers must have the mod installed. Markers are relayed through public chat, so the server must allow the marker message to be sent and broadcast.
+
+## Features and usage
+
+- Press the middle mouse button while aiming at a block, entity, or dropped item within 128 blocks to send a marker.
+- Block markers remain at their world position. Directional indicators point toward markers outside the current view.
+- Marked entities receive a colored client-side outline and a name and distance label while loaded.
+- Marker colors are stable per player UUID. Each sender's newest marker replaces their previous marker.
+- Markers in another dimension are hidden until you return to that dimension. Entity markers are removed when their target unloads.
+- Press **H** to hide or show all markers, including entity outlines. Both key bindings can be changed under **Options → Controls → Key Binds → MiddleKeyPing**.
+
+The marker is carried in a chat message. Players without MiddleKeyPing may see its relay code. Servers that block, alter, or do not broadcast the message cannot relay markers.
+
+## Project structure and development
+
+```text
+MiddleKeyPing/
+├── src/
+│   ├── client/java/             # Client initialization, targeting, rendering, and mixins
+│   ├── client/resources/        # Client mixin configuration
+│   ├── main/resources/          # Mod metadata and language files
+│   └── test/java/               # Unit tests
+├── build.gradle                 # Fabric Loom and Java build configuration
+├── gradle.properties            # Minecraft, Fabric, and mod versions
+├── gradlew                      # Gradle wrapper for macOS/Linux
+└── gradlew.bat                  # Gradle wrapper for Windows
+```
+
+Build the mod with Java 17 or newer using the included Gradle wrapper:
+
+```shell
+# Windows
+gradlew.bat build
+
+# macOS/Linux
+./gradlew build
+```
+
+The distributable JAR is written to `build/libs/`.
+
+## License
+
+MiddleKeyPing is licensed under the MIT License. See [LICENSE](LICENSE) for the full text.
