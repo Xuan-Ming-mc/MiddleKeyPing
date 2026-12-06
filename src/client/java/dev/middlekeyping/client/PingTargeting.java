@@ -2,6 +2,7 @@ package dev.middlekeyping.client;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.projectile.ProjectileUtil;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.EntityHitResult;
@@ -19,6 +20,10 @@ final class PingTargeting {
     private PingTargeting() {
     }
 
+    static boolean isPingTarget(boolean spectator, boolean canHit, boolean droppedItem) {
+        return !spectator && (canHit || droppedItem);
+    }
+
     /** Returns a vanilla block/entity hit, MISS for empty space, or null outside a world. */
     @Nullable
     static HitResult pick(MinecraftClient client) {
@@ -33,7 +38,8 @@ final class PingTargeting {
                 end -> camera.getWorld().raycast(new RaycastContext(eye, end,
                         RaycastContext.ShapeType.OUTLINE, RaycastContext.FluidHandling.NONE, camera)),
                 end -> ProjectileUtil.raycast(camera, eye, end, new Box(eye, end).expand(1.0),
-                        entity -> !entity.isSpectator() && entity.canHit(), eye.squaredDistanceTo(end)));
+                        entity -> isPingTarget(entity.isSpectator(), entity.canHit(),
+                                entity instanceof ItemEntity), eye.squaredDistanceTo(end)));
     }
 
     static HitResult trace(Vec3d eye, Vec3d look, Function<Vec3d, BlockHitResult> blocks,

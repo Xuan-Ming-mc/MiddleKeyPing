@@ -1,5 +1,6 @@
 {
   "key.category.middlekeyping": "MiddleKeyPing",
   "key.middlekeyping.ping": "标点",
+  "key.middlekeyping.toggle_visibility": "切换标点显示",
   "middlekeyping.message.too_long": "标点代码超过聊天长度限制"
 }

@@ -20,7 +20,9 @@ import org.lwjgl.glfw.GLFW;
 
 public final class MiddleKeyPingClient implements ClientModInitializer {
     private static final String KEY_CATEGORY = "key.category.middlekeyping";
+    private static final PingVisibility PING_VISIBILITY = new PingVisibility();
     private static KeyBinding pingKey;
+    private static KeyBinding toggleVisibilityKey;
 
     @Override
     public void onInitializeClient() {
@@ -30,8 +32,19 @@ public final class MiddleKeyPingClient implements ClientModInitializer {
                 GLFW.GLFW_MOUSE_BUTTON_MIDDLE,
                 KEY_CATEGORY
         ));
+        toggleVisibilityKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.middlekeyping.toggle_visibility",
+                InputUtil.Type.KEYSYM,
+                GLFW.GLFW_KEY_H,
+                KEY_CATEGORY
+        ));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (toggleVisibilityKey.wasPressed()) {
+                if (client.currentScreen == null) {
+                    PING_VISIBILITY.toggle();
+                }
+            }
             while (pingKey.wasPressed()) {
                 if (client.currentScreen == null) {
                     createPing(client);
@@ -121,11 +134,15 @@ public final class MiddleKeyPingClient implements ClientModInitializer {
 
     /** Returns the RGB outline color for a currently pinged entity, or -1 when unmarked. */
     public static int getEntityPingColor(Entity entity) {
-        if (entity == null || !entity.getWorld().isClient()) {
+        if (!PING_VISIBILITY.isVisible() || entity == null || !entity.getWorld().isClient()) {
             return -1;
         }
         var marker = PingManager.entityMarker(
                 entity.getWorld().getRegistryKey().getValue(), entity.getUuid());
         return marker == null ? -1 : PingColor.rgb(marker.senderId());
+    }
+
+    public static boolean arePingsVisible() {
+        return PING_VISIBILITY.isVisible();
     }
 }

@@ -15,6 +15,9 @@ public final class PingHudRenderer {
     }
 
     public static void render(DrawContext context, float tickDelta) {
+        if (!MiddleKeyPingClient.arePingsVisible()) {
+            return;
+        }
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.world == null || client.player == null) {
             return;

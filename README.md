@@ -1,10 +1,10 @@
 # MiddleKeyPing
 
-MiddleKeyPing is a client-only Fabric mod for Minecraft 1.20.1. Press the ping binding while pointing at a block or entity within 128 blocks to share a marker with clients running the mod.
+MiddleKeyPing is a client-only Fabric mod for Minecraft 1.20.1. Press the ping binding while pointing at a block, entity, or dropped item within 128 blocks to share a marker with clients running the mod.
 
 ## Controls
 
-The default ping binding is middle mouse button press. Change it under Options > Controls > Key Binds > MiddleKeyPing. The binding listens for a button press, not mouse-wheel scrolling.
+The default ping binding is middle mouse button press. Press H to hide or show all ping markers; both bindings can be changed under Options > Controls > Key Binds > MiddleKeyPing. The ping binding listens for a button press, not mouse-wheel scrolling.
 
 ## Markers
 

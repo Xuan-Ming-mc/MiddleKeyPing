@@ -10,6 +10,8 @@ import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PingTargetingTest {
     // Targets are one-block-wide boxes intersected by the ray from this eye position.
@@ -35,6 +37,16 @@ class PingTargetingTest {
         HitResult hit = trace(130, 129);
         assertEquals(HitResult.Type.MISS, hit.getType());
         assertEquals(128, EYE.distanceTo(hit.getPos()), 1e-6);
+    }
+
+    @Test
+    void droppedItemsAreValidPingTargetsEvenWhenTheyCannotBeHit() {
+        assertTrue(PingTargeting.isPingTarget(false, false, true));
+    }
+
+    @Test
+    void spectatorsRemainExcludedFromPingTargets() {
+        assertFalse(PingTargeting.isPingTarget(true, true, true));
     }
 
     private static HitResult trace(double wallDistance, double entityDistance) {
