@@ -86,16 +86,25 @@ public final class PingHudRenderer {
                 height,
                 fov
         );
+        drawMarker(context, textRenderer, marker, projection, width, height,
+                client.player.getEyePos().distanceTo(target));
+    }
+
+    static void drawMarker(
+            DrawContext context,
+            TextRenderer textRenderer,
+            PingMarker marker,
+            PingProjection.ScreenPoint projection,
+            int width,
+            int height,
+            double distance
+    ) {
         boolean entity = marker.type() == PingMarker.Type.ENTITY;
         boolean blockHighlight = marker.type() == PingMarker.Type.BLOCK_HIGHLIGHT;
-        double distance = client.player.getEyePos().distanceTo(target);
         String label = marker.senderName() + ' ' + Math.round(distance) + 'm';
         int labelWidth = textRenderer.getWidth(label);
         int centerX = Math.round(projection.x());
         int centerY = Math.round(projection.y());
-        if (blockHighlight && !projection.onScreen()) {
-            return;
-        }
         int labelCenterX = Math.max(labelWidth / 2 + 4, Math.min(width - labelWidth / 2 - 4, centerX));
         int color = 0xFF000000 | PingColor.rgb(marker.senderId());
 
@@ -104,9 +113,8 @@ public final class PingHudRenderer {
                 context.fill(centerX - 4, centerY - 4, centerX + 4, centerY + 4, 0xEE151515);
                 context.fill(centerX - 3, centerY - 3, centerX + 3, centerY + 3, color);
             }
-        } else if (!blockHighlight) {
-            // Entity targets use their world outline when visible, while their arrow and
-            // label remain trackable at the edge whenever they are outside the view.
+        } else {
+            // All marker types share an edge arrow and label outside the view.
             drawEdgeArrow(context, centerX, centerY, width, height, color);
         }
 
