@@ -27,6 +27,7 @@ MiddleKeyPing is client-only and does not need to be installed on the server. Ea
 - Hold **Left Ctrl** while marking a block to display its persistent target outline in your UUID color.
 - Mark the same target again to remove it. A new marker replaces your previous marker, and removals are shared with teammates.
 - Block markers remain at their world position. Directional indicators point toward markers outside the current view.
+- Complex block shapes, including hoppers, keep one consistent sender color across the entire outline.
 - Marked entities receive a colored client-side outline and a name and distance label while loaded.
 - Marker colors are stable per player UUID. Each sender's newest marker replaces their previous marker.
 - Markers in another dimension are hidden until you return to that dimension. Entity markers are removed when their target unloads.
