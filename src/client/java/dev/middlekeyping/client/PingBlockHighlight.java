@@ -1,10 +1,16 @@
 package dev.middlekeyping.client;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.block.ShapeContext;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.BufferBuilder;
+import net.minecraft.client.render.BufferRenderer;
+import net.minecraft.client.render.GameRenderer;
+import net.minecraft.client.render.RenderPhase;
 import net.minecraft.client.render.VertexConsumer;
+import net.minecraft.client.render.VertexFormat;
+import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.hit.BlockHitResult;
@@ -15,6 +21,21 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.shape.VoxelShape;
 
 final class PingBlockHighlight {
+    private static final BufferBuilder OUTLINE_BUFFER = new BufferBuilder(1024);
+    private static final RenderPhase OUTLINE_PHASE = new RenderPhase("middlekeyping_block_highlight", () -> {
+        // Ignore world depth at draw time and leave it intact for subsequent rendering.
+        RenderSystem.disableDepthTest();
+        RenderSystem.depthMask(false);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableCull();
+    }, () -> {
+        RenderSystem.enableCull();
+        RenderSystem.disableBlend();
+        RenderSystem.depthMask(true);
+        RenderSystem.enableDepthTest();
+    }) { };
+
     private PingBlockHighlight() {
     }
 
@@ -35,7 +56,7 @@ final class PingBlockHighlight {
     }
 
     static void render(WorldRenderContext context) {
-        if (!MiddleKeyPingClient.arePingsVisible() || context.world() == null || context.consumers() == null) {
+        if (!MiddleKeyPingClient.arePingsVisible() || context.world() == null) {
             return;
         }
 
@@ -46,6 +67,7 @@ final class PingBlockHighlight {
         }
 
         Vec3d cameraPosition = context.camera().getPos();
+        OUTLINE_BUFFER.begin(VertexFormat.DrawMode.LINES, VertexFormats.LINES);
         for (PingMarker marker : PingManager.markers()) {
             if (marker.type() != PingMarker.Type.BLOCK_HIGHLIGHT
                     || !marker.dimension().equals(context.world().getRegistryKey().getValue())) {
@@ -58,13 +80,29 @@ final class PingBlockHighlight {
             int color = PingColor.rgb(marker.senderId());
             drawOutline(
                     context.matrixStack(),
-                    context.consumers().getBuffer(RenderLayer.getLines()),
+                    OUTLINE_BUFFER,
                     shape,
                     blockPosition.getX() - cameraPosition.x,
                     blockPosition.getY() - cameraPosition.y,
                     blockPosition.getZ() - cameraPosition.z,
                     color
             );
+        }
+
+        BufferBuilder.BuiltBuffer buffer = OUTLINE_BUFFER.endNullable();
+        if (buffer == null) {
+            return;
+        }
+
+        float previousLineWidth = RenderSystem.getShaderLineWidth();
+        OUTLINE_PHASE.startDrawing();
+        try {
+            RenderSystem.setShader(GameRenderer::getRenderTypeLinesProgram);
+            RenderSystem.lineWidth(Math.max(2.5F, client.getWindow().getFramebufferWidth() / 1920.0F * 2.5F));
+            BufferRenderer.drawWithGlobalProgram(buffer);
+        } finally {
+            RenderSystem.lineWidth(previousLineWidth);
+            OUTLINE_PHASE.endDrawing();
         }
     }
 

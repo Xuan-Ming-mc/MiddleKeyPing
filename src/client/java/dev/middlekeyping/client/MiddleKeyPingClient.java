@@ -88,7 +88,7 @@ public final class MiddleKeyPingClient implements ClientModInitializer {
         ClientEntityEvents.ENTITY_UNLOAD.register((entity, world) -> PingManager.removeEntity(world, entity.getUuid()));
         HudRenderCallback.EVENT.register(PingHudRenderer::render);
         WorldRenderEvents.BEFORE_BLOCK_OUTLINE.register(PingBlockHighlight::shouldRenderVanillaOutline);
-        WorldRenderEvents.AFTER_ENTITIES.register(PingBlockHighlight::render);
+        WorldRenderEvents.LAST.register(PingBlockHighlight::render);
     }
 
     private static void createPing(MinecraftClient client) {
