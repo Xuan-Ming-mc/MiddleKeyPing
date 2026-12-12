@@ -1,6 +1,6 @@
 {
   "key.category.middlekeyping": "MiddleKeyPing",
-  "key.middlekeyping.ping": "Place ping (hold Left Ctrl to highlight block)",
+  "key.middlekeyping.ping": "Place ping (hold Left Ctrl to outline block)",
   "key.middlekeyping.toggle_visibility": "Toggle ping visibility",
   "middlekeyping.message.too_long": "The ping code exceeds the chat length limit."
 }

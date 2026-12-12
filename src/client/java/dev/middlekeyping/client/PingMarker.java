@@ -2,6 +2,7 @@ package dev.middlekeyping.client;
 
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.Optional;
@@ -17,11 +18,12 @@ public record PingMarker(
 ) {
     public enum Type {
         BLOCK,
+        BLOCK_HIGHLIGHT,
         ENTITY
     }
 
     public Optional<Vec3d> resolvePosition(ClientWorld world) {
-        if (type == Type.BLOCK) {
+        if (type != Type.ENTITY) {
             return Optional.of(blockPosition);
         }
 
@@ -35,5 +37,21 @@ public record PingMarker(
             }
         }
         return Optional.empty();
+    }
+
+    public boolean targetsSameObject(PingMarker other) {
+        if (other == null || !dimension.equals(other.dimension)) {
+            return false;
+        }
+        if (type == Type.ENTITY || other.type == Type.ENTITY) {
+            return type == Type.ENTITY
+                    && other.type == Type.ENTITY
+                    && entityId.equals(other.entityId);
+        }
+        return BlockPos.ofFloored(blockPosition).equals(BlockPos.ofFloored(other.blockPosition));
+    }
+
+    public boolean isSamePing(PingMarker other) {
+        return other != null && type == other.type && targetsSameObject(other);
     }
 }

@@ -44,6 +44,29 @@ public final class PingHudRenderer {
         }
     }
 
+    public static boolean isMarkerAtCrosshair(MinecraftClient client, PingMarker marker) {
+        if (client.world == null || client.player == null
+                || marker.type() != PingMarker.Type.BLOCK
+                || !marker.dimension().equals(client.world.getRegistryKey().getValue())) {
+            return false;
+        }
+
+        Vec3d target = marker.blockPosition();
+        PingProjection.ScreenPoint projection = PingProjection.project(
+                client.gameRenderer.getCamera().getPos(),
+                client.gameRenderer.getCamera().getRotation(),
+                target,
+                client.getWindow().getScaledWidth(),
+                client.getWindow().getScaledHeight(),
+                client.options.getFov().getValue().floatValue()
+        );
+        if (!projection.onScreen()) {
+            return false;
+        }
+        return Math.abs(projection.x() - client.getWindow().getScaledWidth() * 0.5F) <= 5.0F
+                && Math.abs(projection.y() - client.getWindow().getScaledHeight() * 0.5F) <= 5.0F;
+    }
+
     private static void drawMarker(
             DrawContext context,
             MinecraftClient client,
@@ -64,20 +87,24 @@ public final class PingHudRenderer {
                 fov
         );
         boolean entity = marker.type() == PingMarker.Type.ENTITY;
+        boolean blockHighlight = marker.type() == PingMarker.Type.BLOCK_HIGHLIGHT;
         double distance = client.player.getEyePos().distanceTo(target);
         String label = marker.senderName() + ' ' + Math.round(distance) + 'm';
         int labelWidth = textRenderer.getWidth(label);
         int centerX = Math.round(projection.x());
         int centerY = Math.round(projection.y());
+        if (blockHighlight && !projection.onScreen()) {
+            return;
+        }
         int labelCenterX = Math.max(labelWidth / 2 + 4, Math.min(width - labelWidth / 2 - 4, centerX));
         int color = 0xFF000000 | PingColor.rgb(marker.senderId());
 
         if (projection.onScreen()) {
-            if (!entity) {
+            if (!entity && !blockHighlight) {
                 context.fill(centerX - 4, centerY - 4, centerX + 4, centerY + 4, 0xEE151515);
                 context.fill(centerX - 3, centerY - 3, centerX + 3, centerY + 3, color);
             }
-        } else {
+        } else if (!blockHighlight) {
             // Entity targets use their world outline when visible, while their arrow and
             // label remain trackable at the edge whenever they are outside the view.
             drawEdgeArrow(context, centerX, centerY, width, height, color);

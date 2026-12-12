@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
 public final class PingProtocol {
     private static final String V1_PREFIX = "MKP1|";
     private static final String V2_PREFIX = "MKP2|";
+    private static final String V3_PREFIX = "MKP3|";
 
     private PingProtocol() {
     }
@@ -21,7 +22,17 @@ public final class PingProtocol {
     }
 
     public static String block(Identifier dimension, Vec3d position, UUID senderId, String senderName) {
-        return envelope(PingMarker.Type.BLOCK, dimension, senderId, senderName) + formatPosition(position);
+        return block(dimension, position, senderId, senderName, false);
+    }
+
+    public static String block(
+            Identifier dimension,
+            Vec3d position,
+            UUID senderId,
+            String senderName,
+            boolean highlight
+    ) {
+        return envelope(highlight ? "H" : "B", dimension, senderId, senderName) + formatPosition(position);
     }
 
     public static String entity(Identifier dimension, UUID entityId) {
@@ -29,14 +40,18 @@ public final class PingProtocol {
     }
 
     public static String entity(Identifier dimension, UUID entityId, UUID senderId, String senderName) {
-        return envelope(PingMarker.Type.ENTITY, dimension, senderId, senderName) + entityId;
+        return envelope("E", dimension, senderId, senderName) + entityId;
     }
 
-    private static String envelope(PingMarker.Type type, Identifier dimension, UUID senderId, String senderName) {
+    public static String cancel(UUID senderId) {
+        return V3_PREFIX + "C|" + senderId;
+    }
+
+    private static String envelope(String type, Identifier dimension, UUID senderId, String senderName) {
         String encodedName = Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(senderName.getBytes(StandardCharsets.UTF_8));
-        return V2_PREFIX
-                + (type == PingMarker.Type.BLOCK ? "B" : "E") + "|"
+        return V3_PREFIX
+                + type + "|"
                 + senderId + "|"
                 + encodedName + "|"
                 + dimension + "|";
@@ -53,18 +68,38 @@ public final class PingProtocol {
     }
 
     public static ParsedPing parse(String message) {
+        ParsedMessage parsedMessage = parseMessage(message);
+        return parsedMessage == null ? null : parsedMessage.ping();
+    }
+
+    public static ParsedMessage parseMessage(String message) {
         String payload = extractPayload(message);
         if (payload == null) {
             return null;
         }
 
         String[] parts = payload.split(Pattern.quote("|"), -1);
+        if (parts.length == 3 && parts[0].equals("MKP3") && parts[1].equals("C")) {
+            try {
+                return new ParsedMessage(null, UUID.fromString(parts[2]));
+            } catch (IllegalArgumentException ignored) {
+                return null;
+            }
+        }
+
+        if (parts.length == 6 && parts[0].equals("MKP3")) {
+            ParsedPing ping = parseV3(parts);
+            return ping == null ? null : new ParsedMessage(ping, null);
+        }
+
         if (parts.length == 6 && parts[0].equals("MKP2")) {
-            return parseV2(parts);
+            ParsedPing ping = parseV2(parts);
+            return ping == null ? null : new ParsedMessage(ping, null);
         }
 
         if (parts.length == 4 && parts[0].equals("MKP1")) {
-            return parseV1(parts);
+            ParsedPing ping = parseV1(parts);
+            return ping == null ? null : new ParsedMessage(ping, null);
         }
 
         return null;
@@ -81,7 +116,7 @@ public final class PingProtocol {
         }
 
         int start = -1;
-        for (String prefix : new String[]{V2_PREFIX, V1_PREFIX}) {
+        for (String prefix : new String[]{V3_PREFIX, V2_PREFIX, V1_PREFIX}) {
             int index = message.indexOf(prefix, firstContent);
             while (index >= 0) {
                 String wrapper = message.substring(firstContent, index).stripTrailing();
@@ -177,7 +212,55 @@ public final class PingProtocol {
         }
     }
 
-    private static ParsedPing parsedBlock(Identifier dimension, String coordinateText, UUID senderId, String senderName) {
+    private static ParsedPing parseV3(String[] parts) {
+        try {
+            PingMarker.Type type = switch (parts[1]) {
+                case "B" -> PingMarker.Type.BLOCK;
+                case "H" -> PingMarker.Type.BLOCK_HIGHLIGHT;
+                case "E" -> PingMarker.Type.ENTITY;
+                default -> null;
+            };
+            if (type == null) {
+                return null;
+            }
+
+            UUID senderId = UUID.fromString(parts[2]);
+            String senderName = new String(Base64.getUrlDecoder().decode(parts[3]), StandardCharsets.UTF_8);
+            if (senderName.isBlank() || senderName.length() > 64
+                    || senderName.chars().anyMatch(Character::isISOControl)) {
+                return null;
+            }
+
+            Identifier dimension = Identifier.tryParse(parts[4]);
+            if (dimension == null) {
+                return null;
+            }
+
+            if (type == PingMarker.Type.BLOCK || type == PingMarker.Type.BLOCK_HIGHLIGHT) {
+                return parsedBlock(dimension, parts[5], senderId, senderName, type);
+            }
+            return new ParsedPing(dimension, type, null, UUID.fromString(parts[5]), senderId, senderName);
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
+    private static ParsedPing parsedBlock(
+            Identifier dimension,
+            String coordinateText,
+            UUID senderId,
+            String senderName
+    ) {
+        return parsedBlock(dimension, coordinateText, senderId, senderName, PingMarker.Type.BLOCK);
+    }
+
+    private static ParsedPing parsedBlock(
+            Identifier dimension,
+            String coordinateText,
+            UUID senderId,
+            String senderName,
+            PingMarker.Type type
+    ) {
         String[] coordinates = coordinateText.split(",", -1);
         if (coordinates.length != 3) {
             return null;
@@ -192,10 +275,13 @@ public final class PingProtocol {
             if (!Double.isFinite(position.x) || !Double.isFinite(position.y) || !Double.isFinite(position.z)) {
                 return null;
             }
-            return new ParsedPing(dimension, PingMarker.Type.BLOCK, position, null, senderId, senderName);
+            return new ParsedPing(dimension, type, position, null, senderId, senderName);
         } catch (IllegalArgumentException ignored) {
             return null;
         }
+    }
+
+    public record ParsedMessage(ParsedPing ping, UUID senderToRemove) {
     }
 
     public record ParsedPing(

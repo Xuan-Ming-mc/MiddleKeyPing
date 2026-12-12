@@ -10,92 +10,62 @@ import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.world.World;
 
 final class PingBlockHighlight {
-    private static final long DISPLAY_DURATION_NANOS = 1_000_000_000L;
-
-    private static BlockPos blockPosition;
-    private static RegistryKey<World> dimension;
-    private static long expiresAt;
-
     private PingBlockHighlight() {
     }
 
-    static void show(RegistryKey<World> targetDimension, BlockPos targetPosition) {
-        dimension = targetDimension;
-        blockPosition = targetPosition.toImmutable();
-        expiresAt = System.nanoTime() + DISPLAY_DURATION_NANOS;
-    }
-
     static boolean shouldRenderVanillaOutline(WorldRenderContext context, HitResult hitResult) {
-        if (!isActive(context) || !(hitResult instanceof BlockHitResult blockHit)) {
+        if (!(hitResult instanceof BlockHitResult blockHit) || context.world() == null
+                || !MiddleKeyPingClient.arePingsVisible()) {
             return true;
         }
-        return !blockPosition.equals(blockHit.getBlockPos());
+
+        for (PingMarker marker : PingManager.markers()) {
+            if (marker.type() == PingMarker.Type.BLOCK_HIGHLIGHT
+                    && marker.dimension().equals(context.world().getRegistryKey().getValue())
+                    && BlockPos.ofFloored(marker.blockPosition()).equals(blockHit.getBlockPos())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     static void render(WorldRenderContext context) {
-        if (!isActive(context)) {
+        if (!MiddleKeyPingClient.arePingsVisible() || context.world() == null || context.consumers() == null) {
             return;
         }
 
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.world == null || client.player == null || context.consumers() == null) {
-            return;
-        }
-
-        var state = client.world.getBlockState(blockPosition);
-        if (state.isAir()) {
-            clear();
-            return;
-        }
-
         Entity cameraEntity = client.getCameraEntity();
         if (cameraEntity == null) {
             return;
         }
 
         Vec3d cameraPosition = context.camera().getPos();
-        var shape = state.getOutlineShape(client.world, blockPosition, ShapeContext.of(cameraEntity));
-        WorldRenderer.drawShapeOutline(
-                context.matrixStack(),
-                context.consumers().getBuffer(RenderLayer.getLines()),
-                shape,
-                blockPosition.getX() - cameraPosition.x,
-                blockPosition.getY() - cameraPosition.y,
-                blockPosition.getZ() - cameraPosition.z,
-                1.0F,
-                0.8F,
-                0.1F,
-                1.0F,
-                true
-        );
-    }
+        for (PingMarker marker : PingManager.markers()) {
+            if (marker.type() != PingMarker.Type.BLOCK_HIGHLIGHT
+                    || !marker.dimension().equals(context.world().getRegistryKey().getValue())) {
+                continue;
+            }
 
-    static void clear() {
-        blockPosition = null;
-        dimension = null;
-        expiresAt = 0L;
-    }
-
-    private static boolean isActive(WorldRenderContext context) {
-        if (blockPosition == null || !MiddleKeyPingClient.arePingsVisible()) {
-            clear();
-            return false;
+            BlockPos blockPosition = BlockPos.ofFloored(marker.blockPosition());
+            var state = context.world().getBlockState(blockPosition);
+            var shape = state.getOutlineShape(context.world(), blockPosition, ShapeContext.of(cameraEntity));
+            int color = PingColor.rgb(marker.senderId());
+            WorldRenderer.drawShapeOutline(
+                    context.matrixStack(),
+                    context.consumers().getBuffer(RenderLayer.getLines()),
+                    shape,
+                    blockPosition.getX() - cameraPosition.x,
+                    blockPosition.getY() - cameraPosition.y,
+                    blockPosition.getZ() - cameraPosition.z,
+                    ((color >> 16) & 0xFF) / 255.0F,
+                    ((color >> 8) & 0xFF) / 255.0F,
+                    (color & 0xFF) / 255.0F,
+                    1.0F,
+                    true
+            );
         }
-        if (System.nanoTime() >= expiresAt) {
-            clear();
-            return false;
-        }
-
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.world == null || !client.world.getRegistryKey().equals(dimension)
-                || context.world() != client.world) {
-            clear();
-            return false;
-        }
-        return true;
     }
 }

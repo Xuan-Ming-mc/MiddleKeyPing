@@ -16,9 +16,10 @@ import net.minecraft.text.Text;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import org.lwjgl.glfw.GLFW;
+
+import java.util.UUID;
 
 public final class MiddleKeyPingClient implements ClientModInitializer {
     private static final String KEY_CATEGORY = "key.category.middlekeyping";
@@ -64,6 +65,9 @@ public final class MiddleKeyPingClient implements ClientModInitializer {
             if (result.marker() != null) {
                 PingManager.put(result.marker());
             }
+            if (result.senderToRemove() != null) {
+                PingManager.remove(result.senderToRemove());
+            }
             return result.allowDisplay();
         });
 
@@ -72,12 +76,14 @@ public final class MiddleKeyPingClient implements ClientModInitializer {
             if (result.marker() != null) {
                 PingManager.put(result.marker());
             }
+            if (result.senderToRemove() != null) {
+                PingManager.remove(result.senderToRemove());
+            }
             return result.allowDisplay();
         });
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             PingManager.clear();
-            PingBlockHighlight.clear();
         });
         ClientEntityEvents.ENTITY_UNLOAD.register((entity, world) -> PingManager.removeEntity(world, entity.getUuid()));
         HudRenderCallback.EVENT.register(PingHudRenderer::render);
@@ -91,59 +97,77 @@ public final class MiddleKeyPingClient implements ClientModInitializer {
         }
 
         HitResult target = PingTargeting.pick(client);
-        String payload;
+        UUID senderId = client.player.getUuid();
+        PingMarker currentMarker = PingManager.get(senderId);
         PingMarker marker;
-        BlockPos blockToHighlight = null;
+        boolean highlightBlock = InputUtil.isKeyPressed(client.getWindow().getHandle(), GLFW.GLFW_KEY_LEFT_CONTROL);
+
+        if (currentMarker != null
+                && currentMarker.type() == PingMarker.Type.BLOCK
+                && !highlightBlock
+                && PingHudRenderer.isMarkerAtCrosshair(client, currentMarker)) {
+            cancelPing(client, senderId);
+            return;
+        }
 
         if (target instanceof BlockHitResult blockHit && target.getType() == HitResult.Type.BLOCK) {
-            Vec3d position = blockHit.getPos();
+            Vec3d position = highlightBlock
+                    ? Vec3d.ofCenter(blockHit.getBlockPos())
+                    : blockHit.getPos();
             marker = new PingMarker(
-                    client.player.getUuid(),
+                    senderId,
                     client.player.getGameProfile().getName(),
                     client.world.getRegistryKey().getValue(),
-                    PingMarker.Type.BLOCK,
+                    highlightBlock ? PingMarker.Type.BLOCK_HIGHLIGHT : PingMarker.Type.BLOCK,
                     position,
                     null
-            );
-            if (InputUtil.isKeyPressed(client.getWindow().getHandle(), GLFW.GLFW_KEY_LEFT_CONTROL)) {
-                blockToHighlight = blockHit.getBlockPos();
-            }
-            payload = PingProtocol.block(
-                    marker.dimension(),
-                    position,
-                    marker.senderId(),
-                    marker.senderName()
             );
         } else if (target instanceof EntityHitResult entityHit && target.getType() == HitResult.Type.ENTITY) {
             Entity entity = entityHit.getEntity();
             marker = new PingMarker(
-                    client.player.getUuid(),
+                    senderId,
                     client.player.getGameProfile().getName(),
                     client.world.getRegistryKey().getValue(),
                     PingMarker.Type.ENTITY,
                     null,
                     entity.getUuid()
             );
-            payload = PingProtocol.entity(
-                    marker.dimension(),
-                    entity.getUuid(),
-                    marker.senderId(),
-                    marker.senderName()
-            );
         } else {
             return;
         }
+
+        if (currentMarker != null
+                && marker.type() != PingMarker.Type.BLOCK
+                && currentMarker.isSamePing(marker)) {
+            cancelPing(client, senderId);
+            return;
+        }
+
+        String payload = marker.type() == PingMarker.Type.ENTITY
+                ? PingProtocol.entity(
+                        marker.dimension(),
+                        marker.entityId(),
+                        marker.senderId(),
+                        marker.senderName())
+                : PingProtocol.block(
+                        marker.dimension(),
+                        marker.blockPosition(),
+                        marker.senderId(),
+                        marker.senderName(),
+                        marker.type() == PingMarker.Type.BLOCK_HIGHLIGHT);
 
         if (payload.length() > 256) {
             client.player.sendMessage(Text.translatable("middlekeyping.message.too_long"), true);
             return;
         }
 
-        if (blockToHighlight != null) {
-            PingBlockHighlight.show(client.world.getRegistryKey(), blockToHighlight);
-        }
         PingManager.put(marker);
         client.getNetworkHandler().sendChatMessage(payload);
+    }
+
+    private static void cancelPing(MinecraftClient client, UUID senderId) {
+        PingManager.remove(senderId);
+        client.getNetworkHandler().sendChatMessage(PingProtocol.cancel(senderId));
     }
 
     /** Returns the RGB outline color for a currently pinged entity, or -1 when unmarked. */

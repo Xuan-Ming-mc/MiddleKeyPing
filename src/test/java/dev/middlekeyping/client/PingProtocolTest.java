@@ -95,6 +95,42 @@ class PingProtocolTest {
     }
 
     @Test
+    void highlightedBlockPingKeepsTheEncodedSenderAndUsesHighlightType() {
+        UUID senderId = UUID.fromString("128c5f82-7bdc-35e7-9f6e-7eb76731e4ed");
+        String payload = PingProtocol.block(
+                Identifier.of("minecraft", "overworld"),
+                new Vec3d(12.5, 64.0, -3.25),
+                senderId,
+                "xuanming_bot",
+                true
+        );
+
+        PingMessageRouter.Result result = PingMessageRouter.receiveGame("<xuanming_bot> " + payload);
+
+        assertFalse(result.allowDisplay());
+        assertNotNull(result.marker());
+        assertEquals(PingMarker.Type.BLOCK_HIGHLIGHT, result.marker().type());
+        assertEquals(senderId, result.marker().senderId());
+    }
+
+    @Test
+    void cancellationMessageIsHiddenAndUsesTheActualChatSender() {
+        UUID encodedSenderId = UUID.fromString("128c5f82-7bdc-35e7-9f6e-7eb76731e4ed");
+        UUID actualSenderId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+
+        PingMessageRouter.Result result = PingMessageRouter.receiveChat(
+                PingProtocol.cancel(encodedSenderId),
+                PingProtocol.cancel(encodedSenderId),
+                actualSenderId,
+                "xuanming_bot"
+        );
+
+        assertFalse(result.allowDisplay());
+        assertNull(result.marker());
+        assertEquals(actualSenderId, result.senderToRemove());
+    }
+
+    @Test
     void ordinaryMessageQuotingAnEnvelopeIsNotConsumedAsAStandalonePing() {
         UUID senderId = UUID.fromString("128c5f82-7bdc-35e7-9f6e-7eb76731e4ed");
         String payload = PingProtocol.block(

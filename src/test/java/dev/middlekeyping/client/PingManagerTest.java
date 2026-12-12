@@ -2,11 +2,14 @@ package dev.middlekeyping.client;
 
 import java.util.UUID;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PingManagerTest {
     private static final Identifier OVERWORLD = Identifier.of("minecraft", "overworld");
@@ -37,7 +40,30 @@ class PingManagerTest {
         org.junit.jupiter.api.Assertions.assertNull(PingManager.entityMarker(OVERWORLD, ENTITY));
     }
 
+    @Test
+    void blockMarkersOfDifferentTypesTargetTheSameBlockButRemainDistinctPings() {
+        UUID senderId = UUID.fromString("11111111-0000-0000-0000-000000000000");
+        PingMarker ordinary = blockPing(senderId, PingMarker.Type.BLOCK, new Vec3d(12.1, 64.0, -3.8));
+        PingMarker highlighted = blockPing(
+                senderId,
+                PingMarker.Type.BLOCK_HIGHLIGHT,
+                new Vec3d(12.9, 64.7, -3.1)
+        );
+
+        assertTrue(ordinary.targetsSameObject(highlighted));
+        assertFalse(ordinary.isSamePing(highlighted));
+        assertTrue(highlighted.isSamePing(blockPing(
+                senderId,
+                PingMarker.Type.BLOCK_HIGHLIGHT,
+                new Vec3d(12.2, 64.2, -3.5)
+        )));
+    }
+
     private static PingMarker entityPing(String senderId, String name) {
         return new PingMarker(UUID.fromString(senderId), name, OVERWORLD, PingMarker.Type.ENTITY, null, ENTITY);
+    }
+
+    private static PingMarker blockPing(UUID senderId, PingMarker.Type type, Vec3d position) {
+        return new PingMarker(senderId, "Alice", OVERWORLD, type, position, null);
     }
 }
