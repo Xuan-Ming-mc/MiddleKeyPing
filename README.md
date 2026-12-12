@@ -26,7 +26,8 @@ MiddleKeyPing is client-only and does not need to be installed on the server. Ea
 - When the ping key shares a binding with vanilla pick block, one click performs both actions.
 - Hold **Left Ctrl** while marking a block to display its persistent target outline in your UUID color.
 - Mark the same target again to remove it. A new marker replaces your previous marker, and removals are shared with teammates.
-- Block markers remain at their world position. Directional indicators point toward markers outside the current view.
+- Block markers remain at their world position. Directional indicators point toward both ordinary markers and highlighted blocks outside the current view.
+- See highlighted blocks through walls and other blocks, with the full outline visible.
 - Complex block shapes, including hoppers, keep one consistent sender color across the entire outline.
 - Marked entities receive a colored client-side outline and a name and distance label while loaded.
 - Marker colors are stable per player UUID. Each sender's newest marker replaces their previous marker.
@@ -60,7 +61,7 @@ gradlew.bat build
 ./gradlew build
 ```
 
-The distributable JAR is written to `build/libs/`.
+The mod JAR and matching `-sources.jar` are written to `build/libs/`.
 
 ## License
 
