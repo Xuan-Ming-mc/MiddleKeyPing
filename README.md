@@ -23,6 +23,8 @@ MiddleKeyPing is client-only and does not need to be installed on the server. Ea
 ## Features and usage
 
 - Press the middle mouse button while aiming at a block, entity, or dropped item within 128 blocks to send a marker.
+- When the ping key shares a binding with vanilla pick block, one click performs both actions.
+- Hold **Left Ctrl** while marking a block to briefly highlight its target outline.
 - Block markers remain at their world position. Directional indicators point toward markers outside the current view.
 - Marked entities receive a colored client-side outline and a name and distance label while loaded.
 - Marker colors are stable per player UUID. Each sender's newest marker replaces their previous marker.

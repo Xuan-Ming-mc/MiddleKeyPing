@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
@@ -15,6 +16,7 @@ import net.minecraft.text.Text;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import org.lwjgl.glfw.GLFW;
 
@@ -73,9 +75,14 @@ public final class MiddleKeyPingClient implements ClientModInitializer {
             return result.allowDisplay();
         });
 
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> PingManager.clear());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            PingManager.clear();
+            PingBlockHighlight.clear();
+        });
         ClientEntityEvents.ENTITY_UNLOAD.register((entity, world) -> PingManager.removeEntity(world, entity.getUuid()));
         HudRenderCallback.EVENT.register(PingHudRenderer::render);
+        WorldRenderEvents.BEFORE_BLOCK_OUTLINE.register(PingBlockHighlight::shouldRenderVanillaOutline);
+        WorldRenderEvents.AFTER_ENTITIES.register(PingBlockHighlight::render);
     }
 
     private static void createPing(MinecraftClient client) {
@@ -86,6 +93,7 @@ public final class MiddleKeyPingClient implements ClientModInitializer {
         HitResult target = PingTargeting.pick(client);
         String payload;
         PingMarker marker;
+        BlockPos blockToHighlight = null;
 
         if (target instanceof BlockHitResult blockHit && target.getType() == HitResult.Type.BLOCK) {
             Vec3d position = blockHit.getPos();
@@ -97,6 +105,9 @@ public final class MiddleKeyPingClient implements ClientModInitializer {
                     position,
                     null
             );
+            if (InputUtil.isKeyPressed(client.getWindow().getHandle(), GLFW.GLFW_KEY_LEFT_CONTROL)) {
+                blockToHighlight = blockHit.getBlockPos();
+            }
             payload = PingProtocol.block(
                     marker.dimension(),
                     position,
@@ -128,6 +139,9 @@ public final class MiddleKeyPingClient implements ClientModInitializer {
             return;
         }
 
+        if (blockToHighlight != null) {
+            PingBlockHighlight.show(client.world.getRegistryKey(), blockToHighlight);
+        }
         PingManager.put(marker);
         client.getNetworkHandler().sendChatMessage(payload);
     }
@@ -144,5 +158,9 @@ public final class MiddleKeyPingClient implements ClientModInitializer {
 
     public static boolean arePingsVisible() {
         return PING_VISIBILITY.isVisible();
+    }
+
+    public static KeyBinding getPingKey() {
+        return pingKey;
     }
 }
