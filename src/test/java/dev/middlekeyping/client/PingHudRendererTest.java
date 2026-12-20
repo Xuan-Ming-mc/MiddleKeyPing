@@ -61,6 +61,28 @@ class PingHudRendererTest {
                 0xFF000000 | PingColor.rgb(SENDER))), highlighted.labels);
     }
 
+    @Test
+    void itemMarkersShowTheSenderAndDistanceWithoutTheItemName() {
+        PingMarker item = new PingMarker(
+                SENDER,
+                "Player",
+                new Identifier("minecraft", "overworld"),
+                PingMarker.Type.ITEM,
+                new Vec3d(0, 0, 20),
+                null,
+                new Identifier("minecraft", "diamond"),
+                3,
+                2
+        );
+
+        RecordingDrawContext context = new RecordingDrawContext();
+        PingHudRenderer.drawMarker(context, TEXT_RENDERER, item, project(new Vec3d(0, 0, 20)),
+                WIDTH, HEIGHT, 20);
+
+        assertEquals(List.of(new Label("Player 20m", 400, 225 - TEXT_RENDERER.fontHeight - 10,
+                0xFF000000 | PingColor.rgb(SENDER))), context.labels);
+    }
+
     private static PingProjection.ScreenPoint project(Vec3d target) {
         return PingProjection.project(Vec3d.ZERO, new Quaternionf(), target, WIDTH, HEIGHT, 70);
     }

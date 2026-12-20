@@ -59,11 +59,37 @@ class PingManagerTest {
         )));
     }
 
+    @Test
+    void itemMarkersTargetTheirContainerSlot() {
+        UUID senderId = UUID.fromString("11111111-0000-0000-0000-000000000000");
+        PingMarker first = itemPing(senderId, 2, "minecraft:diamond");
+        PingMarker sameSlot = itemPing(senderId, 2, "minecraft:stone");
+        PingMarker otherSlot = itemPing(senderId, 3, "minecraft:diamond");
+
+        assertTrue(first.targetsSameObject(sameSlot));
+        assertTrue(first.isSamePing(sameSlot));
+        assertFalse(first.targetsSameObject(otherSlot));
+    }
+
     private static PingMarker entityPing(String senderId, String name) {
         return new PingMarker(UUID.fromString(senderId), name, OVERWORLD, PingMarker.Type.ENTITY, null, ENTITY);
     }
 
     private static PingMarker blockPing(UUID senderId, PingMarker.Type type, Vec3d position) {
         return new PingMarker(senderId, "Alice", OVERWORLD, type, position, null);
+    }
+
+    private static PingMarker itemPing(UUID senderId, int slot, String itemId) {
+        return new PingMarker(
+                senderId,
+                "Alice",
+                OVERWORLD,
+                PingMarker.Type.ITEM,
+                new Vec3d(12.5, 64.0, -3.25),
+                null,
+                Identifier.of(itemId.split(":", 2)[0], itemId.split(":", 2)[1]),
+                3,
+                slot
+        );
     }
 }

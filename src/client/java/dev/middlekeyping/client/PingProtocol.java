@@ -13,6 +13,7 @@ public final class PingProtocol {
     private static final String V1_PREFIX = "MKP1|";
     private static final String V2_PREFIX = "MKP2|";
     private static final String V3_PREFIX = "MKP3|";
+    private static final String V4_PREFIX = "MKP4|";
 
     private PingProtocol() {
     }
@@ -45,6 +46,22 @@ public final class PingProtocol {
 
     public static String cancel(UUID senderId) {
         return V3_PREFIX + "C|" + senderId;
+    }
+
+    public static String item(
+            Identifier dimension,
+            Vec3d position,
+            int slotIndex,
+            Identifier itemId,
+            int itemCount,
+            UUID senderId,
+            String senderName
+    ) {
+        String encodedName = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(senderName.getBytes(StandardCharsets.UTF_8));
+        return V4_PREFIX
+                + "I|" + senderId + "|" + encodedName + "|" + dimension + "|"
+                + formatPosition(position) + "|" + slotIndex + "|" + itemId + "|" + itemCount;
     }
 
     private static String envelope(String type, Identifier dimension, UUID senderId, String senderName) {
@@ -92,6 +109,11 @@ public final class PingProtocol {
             return ping == null ? null : new ParsedMessage(ping, null);
         }
 
+        if (parts.length == 9 && parts[0].equals("MKP4")) {
+            ParsedPing ping = parseV4(parts);
+            return ping == null ? null : new ParsedMessage(ping, null);
+        }
+
         if (parts.length == 6 && parts[0].equals("MKP2")) {
             ParsedPing ping = parseV2(parts);
             return ping == null ? null : new ParsedMessage(ping, null);
@@ -116,7 +138,7 @@ public final class PingProtocol {
         }
 
         int start = -1;
-        for (String prefix : new String[]{V3_PREFIX, V2_PREFIX, V1_PREFIX}) {
+        for (String prefix : new String[]{V4_PREFIX, V3_PREFIX, V2_PREFIX, V1_PREFIX}) {
             int index = message.indexOf(prefix, firstContent);
             while (index >= 0) {
                 String wrapper = message.substring(firstContent, index).stripTrailing();
@@ -245,6 +267,72 @@ public final class PingProtocol {
         }
     }
 
+    private static ParsedPing parseV4(String[] parts) {
+        try {
+            if (!parts[1].equals("I")) {
+                return null;
+            }
+
+            UUID senderId = UUID.fromString(parts[2]);
+            String senderName = new String(Base64.getUrlDecoder().decode(parts[3]), StandardCharsets.UTF_8);
+            if (senderName.isBlank() || senderName.length() > 64
+                    || senderName.chars().anyMatch(Character::isISOControl)) {
+                return null;
+            }
+
+            Identifier dimension = Identifier.tryParse(parts[4]);
+            Identifier itemId = Identifier.tryParse(parts[7]);
+            if (dimension == null || itemId == null) {
+                return null;
+            }
+
+            Vec3d position = parsePosition(parts[5]);
+            if (position == null) {
+                return null;
+            }
+
+            int slotIndex = Integer.parseInt(parts[6]);
+            int itemCount = Integer.parseInt(parts[8]);
+            if (slotIndex < 0 || slotIndex > 255 || itemCount < 1 || itemCount > 99) {
+                return null;
+            }
+
+            return new ParsedPing(
+                    dimension,
+                    PingMarker.Type.ITEM,
+                    position,
+                    null,
+                    senderId,
+                    senderName,
+                    itemId,
+                    itemCount,
+                    slotIndex
+            );
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
+    private static Vec3d parsePosition(String coordinateText) {
+        String[] coordinates = coordinateText.split(",", -1);
+        if (coordinates.length != 3) {
+            return null;
+        }
+
+        try {
+            Vec3d position = new Vec3d(
+                    Double.parseDouble(coordinates[0]),
+                    Double.parseDouble(coordinates[1]),
+                    Double.parseDouble(coordinates[2])
+            );
+            return Double.isFinite(position.x) && Double.isFinite(position.y) && Double.isFinite(position.z)
+                    ? position
+                    : null;
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
     private static ParsedPing parsedBlock(
             Identifier dimension,
             String coordinateText,
@@ -290,15 +378,39 @@ public final class PingProtocol {
             Vec3d blockPosition,
             UUID entityId,
             UUID senderId,
-            String senderName
+            String senderName,
+            Identifier itemId,
+            int itemCount,
+            int slotIndex
     ) {
+        public ParsedPing(
+                Identifier dimension,
+                PingMarker.Type type,
+                Vec3d blockPosition,
+                UUID entityId,
+                UUID senderId,
+                String senderName
+        ) {
+            this(dimension, type, blockPosition, entityId, senderId, senderName, null, 0, -1);
+        }
+
         public PingMarker toMarker(UUID senderId, String senderName) {
             UUID resolvedSenderId = senderId == null ? this.senderId : senderId;
             String resolvedSenderName = senderName == null ? this.senderName : senderName;
             if (resolvedSenderId == null || resolvedSenderName == null || resolvedSenderName.isBlank()) {
                 return null;
             }
-            return new PingMarker(resolvedSenderId, resolvedSenderName, dimension, type, blockPosition, entityId);
+            return new PingMarker(
+                    resolvedSenderId,
+                    resolvedSenderName,
+                    dimension,
+                    type,
+                    blockPosition,
+                    entityId,
+                    itemId,
+                    itemCount,
+                    slotIndex
+            );
         }
     }
 }

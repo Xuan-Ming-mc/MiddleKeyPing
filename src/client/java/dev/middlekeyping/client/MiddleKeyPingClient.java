@@ -8,16 +8,28 @@ import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.Entity;
+import net.minecraft.inventory.Inventory;
+import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
+import net.minecraft.screen.slot.Slot;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Vec3d;
 import org.lwjgl.glfw.GLFW;
+
+import dev.middlekeyping.client.mixin.HandledScreenAccessor;
 
 import java.util.UUID;
 
@@ -52,6 +64,11 @@ public final class MiddleKeyPingClient implements ClientModInitializer {
                 if (client.currentScreen == null) {
                     createPing(client);
                 }
+            }
+        });
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof HandledScreen<?>) {
+                ScreenMouseEvents.beforeMouseClick(screen).register(MiddleKeyPingClient::handleHandledScreenMouseClick);
             }
         });
 
@@ -143,10 +160,83 @@ public final class MiddleKeyPingClient implements ClientModInitializer {
             return;
         }
 
+        sendMarker(client, marker);
+    }
+
+    private static void handleHandledScreenMouseClick(Screen screen, double mouseX, double mouseY, int button) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.currentScreen != screen || !(screen instanceof HandledScreen<?> handledScreen)
+                || pingKey == null || !pingKey.matchesMouse(button)) {
+            return;
+        }
+
+        createContainerItemPing(client, handledScreen, mouseX, mouseY);
+    }
+
+    private static void createContainerItemPing(
+            MinecraftClient client,
+            HandledScreen<?> screen,
+            double mouseX,
+            double mouseY
+    ) {
+        if (client.player == null || client.world == null || client.getNetworkHandler() == null
+                || !arePingsVisible()) {
+            return;
+        }
+
+        Slot slot = ((HandledScreenAccessor) screen).middlekeyping$getSlotAt(mouseX, mouseY);
+        if (slot == null || !slot.hasStack() || slot.inventory == client.player.getInventory()) {
+            return;
+        }
+
+        if (!(client.crosshairTarget instanceof BlockHitResult blockHit)
+                || blockHit.getType() != HitResult.Type.BLOCK) {
+            return;
+        }
+
+        BlockEntity blockEntity = client.world.getBlockEntity(blockHit.getBlockPos());
+        if (!(blockEntity instanceof Inventory)) {
+            return;
+        }
+
+        ItemStack stack = slot.getStack();
+        Identifier itemId = Registries.ITEM.getId(stack.getItem());
+        Vec3d position = Vec3d.ofCenter(blockHit.getBlockPos());
+        PingMarker marker = new PingMarker(
+                client.player.getUuid(),
+                client.player.getGameProfile().getName(),
+                client.world.getRegistryKey().getValue(),
+                PingMarker.Type.ITEM,
+                position,
+                null,
+                itemId,
+                Math.min(stack.getCount(), stack.getMaxCount()),
+                slot.id
+        );
+        PingMarker currentMarker = PingManager.get(marker.senderId());
+        if (currentMarker != null && currentMarker.isSamePing(marker)) {
+            cancelPing(client, marker.senderId());
+            return;
+        }
+
+        sendMarker(client, marker);
+    }
+
+    private static void sendMarker(MinecraftClient client, PingMarker marker) {
+        UUID senderId = marker.senderId();
         String payload = marker.type() == PingMarker.Type.ENTITY
                 ? PingProtocol.entity(
                         marker.dimension(),
                         marker.entityId(),
+                        marker.senderId(),
+                        marker.senderName())
+                : marker.type() == PingMarker.Type.ITEM
+                ? PingProtocol.item(
+                        marker.dimension(),
+                        marker.blockPosition(),
+                        marker.slotIndex(),
+                        marker.itemId(),
+                        marker.itemCount(),
                         marker.senderId(),
                         marker.senderName())
                 : PingProtocol.block(

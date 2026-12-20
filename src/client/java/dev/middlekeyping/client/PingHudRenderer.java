@@ -5,6 +5,7 @@ import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.render.Camera;
 import net.minecraft.entity.Entity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.RotationAxis;
 import net.minecraft.util.math.Vec3d;
 
@@ -39,8 +40,11 @@ public final class PingHudRenderer {
                     continue;
                 }
                 anchor = entity.getLerpedPos(tickDelta).add(0.0, entity.getHeight() + 0.3, 0.0);
+            } else if (marker.type() == PingMarker.Type.ITEM) {
+                anchor = marker.blockPosition().add(0.0, 0.85, 0.0);
             }
-            drawMarker(context, client, textRenderer, marker, anchor);
+            ItemStack itemStack = marker.type() == PingMarker.Type.ITEM ? marker.itemStack() : null;
+            drawMarker(context, client, textRenderer, marker, anchor, itemStack);
         }
     }
 
@@ -72,7 +76,8 @@ public final class PingHudRenderer {
             MinecraftClient client,
             TextRenderer textRenderer,
             PingMarker marker,
-            Vec3d target
+            Vec3d target,
+            ItemStack itemStack
     ) {
         Camera camera = client.gameRenderer.getCamera();
         int width = client.getWindow().getScaledWidth();
@@ -87,7 +92,7 @@ public final class PingHudRenderer {
                 fov
         );
         drawMarker(context, textRenderer, marker, projection, width, height,
-                client.player.getEyePos().distanceTo(target));
+                client.player.getEyePos().distanceTo(target), itemStack);
     }
 
     static void drawMarker(
@@ -99,8 +104,22 @@ public final class PingHudRenderer {
             int height,
             double distance
     ) {
+        drawMarker(context, textRenderer, marker, projection, width, height, distance, null);
+    }
+
+    static void drawMarker(
+            DrawContext context,
+            TextRenderer textRenderer,
+            PingMarker marker,
+            PingProjection.ScreenPoint projection,
+            int width,
+            int height,
+            double distance,
+            ItemStack itemStack
+    ) {
         boolean entity = marker.type() == PingMarker.Type.ENTITY;
         boolean blockHighlight = marker.type() == PingMarker.Type.BLOCK_HIGHLIGHT;
+        boolean item = marker.type() == PingMarker.Type.ITEM;
         String label = marker.senderName() + ' ' + Math.round(distance) + 'm';
         int labelWidth = textRenderer.getWidth(label);
         int centerX = Math.round(projection.x());
@@ -109,17 +128,22 @@ public final class PingHudRenderer {
         int color = 0xFF000000 | PingColor.rgb(marker.senderId());
 
         if (projection.onScreen()) {
-            if (!entity && !blockHighlight) {
+            if (item && itemStack != null && !itemStack.isEmpty()) {
+                context.drawItem(itemStack, centerX - 8, centerY - 8);
+            } else if (!entity && !blockHighlight) {
                 context.fill(centerX - 4, centerY - 4, centerX + 4, centerY + 4, 0xEE151515);
                 context.fill(centerX - 3, centerY - 3, centerX + 3, centerY + 3, color);
             }
         } else {
             // All marker types share an edge arrow and label outside the view.
             drawEdgeArrow(context, centerX, centerY, width, height, color);
+            if (item && itemStack != null && !itemStack.isEmpty()) {
+                context.drawItem(itemStack, centerX - 8, centerY - 8);
+            }
         }
 
-        int labelY = entity && projection.onScreen()
-                ? centerY - textRenderer.fontHeight
+        int labelY = (entity || item) && projection.onScreen()
+                ? centerY - textRenderer.fontHeight - (item ? 10 : 0)
                 : centerY + 9;
         if (labelY + textRenderer.fontHeight + 2 > height) labelY = centerY - textRenderer.fontHeight - 8;
         labelY = Math.max(2, Math.min(height - textRenderer.fontHeight - 2, labelY));

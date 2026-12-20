@@ -114,6 +114,31 @@ class PingProtocolTest {
     }
 
     @Test
+    void itemPingCarriesTheContainerSlotAndItemIconIdentity() {
+        UUID senderId = UUID.fromString("128c5f82-7bdc-35e7-9f6e-7eb76731e4ed");
+        String payload = PingProtocol.item(
+                Identifier.of("minecraft", "overworld"),
+                new Vec3d(12.5, 64.0, -3.25),
+                5,
+                Identifier.of("minecraft", "diamond"),
+                3,
+                senderId,
+                "xuanming_bot"
+        );
+
+        PingMessageRouter.Result result = PingMessageRouter.receiveGame("<xuanming_bot> " + payload);
+
+        assertFalse(result.allowDisplay());
+        assertNotNull(result.marker());
+        assertEquals(PingMarker.Type.ITEM, result.marker().type());
+        assertEquals(senderId, result.marker().senderId());
+        assertEquals(Identifier.of("minecraft", "diamond"), result.marker().itemId());
+        assertEquals(3, result.marker().itemCount());
+        assertEquals(5, result.marker().slotIndex());
+        assertEquals(new Vec3d(12.5, 64.0, -3.25), result.marker().blockPosition());
+    }
+
+    @Test
     void cancellationMessageIsHiddenAndUsesTheActualChatSender() {
         UUID encodedSenderId = UUID.fromString("128c5f82-7bdc-35e7-9f6e-7eb76731e4ed");
         UUID actualSenderId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");

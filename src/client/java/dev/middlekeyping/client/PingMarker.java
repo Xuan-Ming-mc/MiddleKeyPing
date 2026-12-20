@@ -1,7 +1,9 @@
 package dev.middlekeyping.client;
 
 import net.minecraft.client.world.ClientWorld;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.Identifier;
+import net.minecraft.registry.Registries;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
@@ -14,12 +16,27 @@ public record PingMarker(
         Identifier dimension,
         Type type,
         Vec3d blockPosition,
-        UUID entityId
+        UUID entityId,
+        Identifier itemId,
+        int itemCount,
+        int slotIndex
 ) {
+    public PingMarker(
+            UUID senderId,
+            String senderName,
+            Identifier dimension,
+            Type type,
+            Vec3d blockPosition,
+            UUID entityId
+    ) {
+        this(senderId, senderName, dimension, type, blockPosition, entityId, null, 0, -1);
+    }
+
     public enum Type {
         BLOCK,
         BLOCK_HIGHLIGHT,
-        ENTITY
+        ENTITY,
+        ITEM
     }
 
     public Optional<Vec3d> resolvePosition(ClientWorld world) {
@@ -48,10 +65,23 @@ public record PingMarker(
                     && other.type == Type.ENTITY
                     && entityId.equals(other.entityId);
         }
+        if (type == Type.ITEM || other.type == Type.ITEM) {
+            return type == Type.ITEM
+                    && other.type == Type.ITEM
+                    && slotIndex == other.slotIndex
+                    && BlockPos.ofFloored(blockPosition).equals(BlockPos.ofFloored(other.blockPosition));
+        }
         return BlockPos.ofFloored(blockPosition).equals(BlockPos.ofFloored(other.blockPosition));
     }
 
     public boolean isSamePing(PingMarker other) {
         return other != null && type == other.type && targetsSameObject(other);
+    }
+
+    public ItemStack itemStack() {
+        if (type != Type.ITEM || itemId == null || itemCount <= 0) {
+            return ItemStack.EMPTY;
+        }
+        return new ItemStack(Registries.ITEM.get(itemId), itemCount);
     }
 }
