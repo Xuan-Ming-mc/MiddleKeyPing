@@ -1,6 +1,6 @@
 # MiddleKeyPing
 
-MiddleKeyPing is a client-side ping mod for Minecraft: Java Edition 1.20.1 using Fabric. Mark blocks, entities, and dropped items for other players running the mod to see.
+MiddleKeyPing is a client-side ping mod for Minecraft: Java Edition 1.20.1 using Fabric. Mark blocks, entities, dropped items, and items inside containers for other players running the mod to see.
 
 ## Installation
 
@@ -25,6 +25,8 @@ MiddleKeyPing is client-only and does not need to be installed on the server. Ea
 - Press the middle mouse button while aiming at a block, entity, or dropped item within 128 blocks to send a marker.
 - When the ping key shares a binding with vanilla pick block, one click performs both actions.
 - Hold **Left Ctrl** while marking a block to display its persistent target outline in your UUID color.
+- Open a container and middle-click an item in one of its slots to show teammates where to find it. Middle-click the same item in the same slot again to cancel the ping, even if the stack size has changed.
+- Look for the item icon above the container alongside the sender's name and distance. A translucent gray background keeps the icon visible, and a separate arrow points toward the container when it's off-screen.
 - Mark the same target again to remove it. A new marker replaces your previous marker, and removals are shared with teammates.
 - Block markers remain at their world position. Directional indicators point toward both ordinary markers and highlighted blocks outside the current view.
 - See highlighted blocks through walls and other blocks, with the full outline visible.
