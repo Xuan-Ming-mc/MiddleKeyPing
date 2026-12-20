@@ -15,6 +15,35 @@ public final class PingManager {
     private PingManager() {
     }
 
+    /** Apply a click locally and return its chat message, or null if the message would be too long. */
+    static String prepareLocalPing(PingMarker marker) {
+        // Ordinary pings use the crosshair hit on their HUD icon instead of target equality.
+        if (marker.type() != PingMarker.Type.BLOCK && marker.isSamePing(get(marker.senderId()))) {
+            return cancelLocalPing(marker.senderId());
+        }
+        String payload = PingProtocol.encode(marker);
+        if (payload.length() > 256) {
+            return null;
+        }
+        put(marker);
+        return payload;
+    }
+
+    static String cancelLocalPing(UUID senderId) {
+        remove(senderId);
+        return PingProtocol.cancel(senderId);
+    }
+
+    static void applyReceived(PingMessageRouter.Result result, UUID localPlayerId) {
+        // A delayed chat echo must not restore a ping that the sender has already cancelled.
+        if (result.marker() != null && !result.marker().senderId().equals(localPlayerId)) {
+            put(result.marker());
+        }
+        if (result.senderToRemove() != null && !result.senderToRemove().equals(localPlayerId)) {
+            remove(result.senderToRemove());
+        }
+    }
+
     public static void put(PingMarker marker) {
         MARKERS.put(marker.senderId(), marker);
     }

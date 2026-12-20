@@ -18,6 +18,16 @@ public final class PingProtocol {
     private PingProtocol() {
     }
 
+    static String encode(PingMarker marker) {
+        return switch (marker.type()) {
+            case ENTITY -> entity(marker.dimension(), marker.entityId(), marker.senderId(), marker.senderName());
+            case ITEM -> item(marker.dimension(), marker.blockPosition(), marker.slotIndex(),
+                    marker.itemId(), marker.itemCount(), marker.senderId(), marker.senderName());
+            case BLOCK, BLOCK_HIGHLIGHT -> block(marker.dimension(), marker.blockPosition(),
+                    marker.senderId(), marker.senderName(), marker.type() == PingMarker.Type.BLOCK_HIGHLIGHT);
+        };
+    }
+
     public static String block(Identifier dimension, Vec3d position) {
         return V1_PREFIX + "B|" + dimension + "|" + formatPosition(position);
     }

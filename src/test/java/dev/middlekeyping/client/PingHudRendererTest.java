@@ -6,8 +6,11 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
+import java.awt.Rectangle;
+import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -63,24 +66,80 @@ class PingHudRendererTest {
 
     @Test
     void itemMarkersShowTheSenderAndDistanceWithoutTheItemName() {
-        PingMarker item = new PingMarker(
-                SENDER,
-                "Player",
-                new Identifier("minecraft", "overworld"),
-                PingMarker.Type.ITEM,
-                new Vec3d(0, 0, 20),
-                null,
-                new Identifier("minecraft", "diamond"),
-                3,
-                2
-        );
+        RecordingDrawContext context = drawItemMarker(new Vec3d(0, 0, 20));
+        assertEquals(List.of(new Rectangle(392, 217, 16, 16)), context.icons);
+        assertEquals(1, context.labels.size());
+        Label label = context.labels.get(0);
+        assertEquals("Player 20m", label.text);
+        assertEquals(0xFF000000 | PingColor.rgb(SENDER), label.color);
+        assertEquals(400, label.x);
+        assertTrue(label.y + TEXT_RENDERER.fontHeight < 215);
+        assertItemLayout(context, false);
+    }
 
+    @Test
+    void nearTheTopOfTheScreenTheLabelMovesBelowTheItemTile() {
+        Vec3d target = new Vec3d(0, 12.8, 20);
+        assertTrue(project(target).onScreen());
+        RecordingDrawContext context = drawItemMarker(target);
+        assertTrue(context.labels.get(0).y > context.icons.get(0).getMaxY());
+        assertItemLayout(context, false);
+    }
+
+    @Test
+    void edgeArrowDoesNotCoverTheItemIcon() {
+        for (Vec3d target : List.of(
+                new Vec3d(0, 100, 2), new Vec3d(0, -100, 2),
+                new Vec3d(-100, 0, 2), new Vec3d(100, 0, 2),
+                new Vec3d(-382, 207, 2), new Vec3d(382, 207, 2),
+                new Vec3d(-382, -207, 2), new Vec3d(382, -207, 2),
+                new Vec3d(1, 1, -20), new Vec3d(0, 0, -20)
+        )) {
+            assertFalse(project(target).onScreen());
+            RecordingDrawContext context = drawItemMarker(target);
+            assertItemLayout(context, true);
+            assertEquals(draw(PingMarker.Type.BLOCK, target).fills.get(0).transform,
+                    context.fills.get(0).transform, "Arrow bearing differs for " + target);
+        }
+    }
+
+    private static void assertItemLayout(RecordingDrawContext context, boolean offScreen) {
+        Rectangle screen = new Rectangle(WIDTH, HEIGHT);
+        assertEquals(1, context.icons.size());
+        Rectangle tile = new Rectangle(context.icons.get(0));
+        tile.grow(2, 2);
+        assertTrue(screen.contains(tile));
+        assertEquals(1, context.labels.size());
+        Label label = context.labels.get(0);
+        int textWidth = TEXT_RENDERER.getWidth(label.text);
+        Rectangle caption = new Rectangle(label.x - textWidth / 2 - 4, label.y - 2,
+                textWidth + 8, TEXT_RENDERER.fontHeight + 4);
+        assertTrue(screen.contains(caption));
+        assertFalse(tile.intersects(caption), "Caption overlaps the item background");
+        List<Rectangle2D> backgrounds = new ArrayList<>();
+        for (Fill fill : context.fills) {
+            Rectangle2D bounds = fill.bounds();
+            if (fill.color == 0xAA101010) {
+                backgrounds.add(bounds);
+            } else {
+                assertTrue(offScreen);
+                assertTrue(screen.contains(bounds));
+                assertFalse(bounds.intersects(tile), "Arrow overlaps the item background");
+                assertFalse(bounds.intersects(caption), "Arrow overlaps the caption");
+            }
+        }
+        assertEquals(List.of(tile, caption), backgrounds);
+        assertTrue(!offScreen || context.fills.size() > 2);
+        assertEquals(new Matrix4f(), context.getMatrices().peek().getPositionMatrix());
+    }
+
+    private static RecordingDrawContext drawItemMarker(Vec3d target) {
+        PingMarker item = new PingMarker(SENDER, "Player", new Identifier("minecraft:overworld"),
+                PingMarker.Type.ITEM, target, null, new Identifier("minecraft:diamond"), 3, 2);
         RecordingDrawContext context = new RecordingDrawContext();
-        PingHudRenderer.drawMarker(context, TEXT_RENDERER, item, project(new Vec3d(0, 0, 20)),
-                WIDTH, HEIGHT, 20);
-
-        assertEquals(List.of(new Label("Player 20m", 400, 225 - TEXT_RENDERER.fontHeight - 10,
-                0xFF000000 | PingColor.rgb(SENDER))), context.labels);
+        PingHudRenderer.drawMarker(context, TEXT_RENDERER, item, project(target),
+                WIDTH, HEIGHT, target.length(), context::drawIcon);
+        return context;
     }
 
     private static PingProjection.ScreenPoint project(Vec3d target) {
@@ -92,11 +151,17 @@ class PingHudRendererTest {
                 type, target, null);
         RecordingDrawContext context = new RecordingDrawContext();
         PingHudRenderer.drawMarker(context, TEXT_RENDERER, marker, project(target),
-                WIDTH, HEIGHT, target.length());
+                WIDTH, HEIGHT, target.length(), null);
         return context;
     }
 
     private record Fill(int x1, int y1, int x2, int y2, int color, Matrix4f transform) {
+        Rectangle2D bounds() {
+            Vector3f min = new Vector3f();
+            Vector3f max = new Vector3f();
+            transform.transformAab(x1, y1, 0, x2, y2, 0, min, max);
+            return new Rectangle2D.Float(min.x, min.y, max.x - min.x, max.y - min.y);
+        }
     }
 
     private record Label(String text, int x, int y, int color) {
@@ -104,10 +169,16 @@ class PingHudRendererTest {
 
     private static final class RecordingDrawContext extends DrawContext {
         private final List<Fill> fills = new ArrayList<>();
+        private final List<Rectangle> icons = new ArrayList<>();
         private final List<Label> labels = new ArrayList<>();
 
         private RecordingDrawContext() {
             super(null, null);
+        }
+
+        private void drawIcon(int x, int y) {
+            assertEquals(new Matrix4f(), getMatrices().peek().getPositionMatrix());
+            icons.add(new Rectangle(x, y, 16, 16));
         }
 
         @Override

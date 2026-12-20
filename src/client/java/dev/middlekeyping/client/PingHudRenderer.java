@@ -11,6 +11,9 @@ import net.minecraft.util.math.Vec3d;
 
 public final class PingHudRenderer {
     private static final int LABEL_BACKGROUND = 0xAA101010;
+    private static final int ITEM_TILE_HALF = 10;
+    private static final int ITEM_GAP = 2;
+    private static final int ARROW_RADIUS = 9;
 
     private PingHudRenderer() {
     }
@@ -43,8 +46,7 @@ public final class PingHudRenderer {
             } else if (marker.type() == PingMarker.Type.ITEM) {
                 anchor = marker.blockPosition().add(0.0, 0.85, 0.0);
             }
-            ItemStack itemStack = marker.type() == PingMarker.Type.ITEM ? marker.itemStack() : null;
-            drawMarker(context, client, textRenderer, marker, anchor, itemStack);
+            drawMarker(context, client, textRenderer, marker, anchor);
         }
     }
 
@@ -76,8 +78,7 @@ public final class PingHudRenderer {
             MinecraftClient client,
             TextRenderer textRenderer,
             PingMarker marker,
-            Vec3d target,
-            ItemStack itemStack
+            Vec3d target
     ) {
         Camera camera = client.gameRenderer.getCamera();
         int width = client.getWindow().getScaledWidth();
@@ -91,20 +92,15 @@ public final class PingHudRenderer {
                 height,
                 fov
         );
+        ItemStack stack = marker.type() == PingMarker.Type.ITEM ? marker.itemStack() : null;
         drawMarker(context, textRenderer, marker, projection, width, height,
-                client.player.getEyePos().distanceTo(target), itemStack);
+                client.player.getEyePos().distanceTo(target),
+                stack == null || stack.isEmpty() ? null : (x, y) -> context.drawItem(stack, x, y));
     }
 
-    static void drawMarker(
-            DrawContext context,
-            TextRenderer textRenderer,
-            PingMarker marker,
-            PingProjection.ScreenPoint projection,
-            int width,
-            int height,
-            double distance
-    ) {
-        drawMarker(context, textRenderer, marker, projection, width, height, distance, null);
+    @FunctionalInterface
+    interface ItemIcon {
+        void draw(int x, int y);
     }
 
     static void drawMarker(
@@ -115,43 +111,64 @@ public final class PingHudRenderer {
             int width,
             int height,
             double distance,
-            ItemStack itemStack
+            ItemIcon icon
     ) {
         boolean entity = marker.type() == PingMarker.Type.ENTITY;
         boolean blockHighlight = marker.type() == PingMarker.Type.BLOCK_HIGHLIGHT;
-        boolean item = marker.type() == PingMarker.Type.ITEM;
         String label = marker.senderName() + ' ' + Math.round(distance) + 'm';
-        int labelWidth = textRenderer.getWidth(label);
+        int labelHalfWidth = textRenderer.getWidth(label) / 2 + 4;
         int centerX = Math.round(projection.x());
         int centerY = Math.round(projection.y());
-        int labelCenterX = Math.max(labelWidth / 2 + 4, Math.min(width - labelWidth / 2 - 4, centerX));
         int color = 0xFF000000 | PingColor.rgb(marker.senderId());
 
-        if (projection.onScreen()) {
-            if (item && itemStack != null && !itemStack.isEmpty()) {
-                context.drawItem(itemStack, centerX - 8, centerY - 8);
-            } else if (!entity && !blockHighlight) {
+        if (!projection.onScreen()) {
+            drawEdgeArrow(context, centerX, centerY, width, height, color);
+        }
+
+        int labelCenterX = centerX;
+        int labelY;
+        if (icon != null) {
+            float dx = centerX - width * 0.5F;
+            float dy = centerY - height * 0.5F;
+            if (!projection.onScreen()) {
+                // Separate the square tile from the rotated arrow on at least one axis, even diagonally.
+                float inset = (ITEM_TILE_HALF + ITEM_GAP + ARROW_RADIUS) / Math.max(Math.abs(dx), Math.abs(dy));
+                centerX -= Math.round(dx * inset);
+                centerY -= Math.round(dy * inset);
+            }
+            context.fill(centerX - ITEM_TILE_HALF, centerY - ITEM_TILE_HALF,
+                    centerX + ITEM_TILE_HALF, centerY + ITEM_TILE_HALF, LABEL_BACKGROUND);
+            icon.draw(centerX - 8, centerY - 8);
+
+            int sideOffset = ITEM_TILE_HALF + ITEM_GAP + labelHalfWidth;
+            int sideX = centerX + (dx < 0 ? sideOffset : -sideOffset);
+            if (!projection.onScreen() && Math.abs(dx) >= Math.abs(dy)
+                    && sideX >= labelHalfWidth && sideX <= width - labelHalfWidth) {
+                labelCenterX = sideX;
+                labelY = centerY - textRenderer.fontHeight / 2;
+            } else {
+                int captionOffset = ITEM_TILE_HALF + ITEM_GAP + 2;
+                labelCenterX = centerX;
+                labelY = centerY - captionOffset - textRenderer.fontHeight;
+                if (labelY < 2 || (!projection.onScreen() && dy < 0)) {
+                    labelY = centerY + captionOffset;
+                }
+            }
+        } else {
+            if (projection.onScreen() && !entity && !blockHighlight) {
                 context.fill(centerX - 4, centerY - 4, centerX + 4, centerY + 4, 0xEE151515);
                 context.fill(centerX - 3, centerY - 3, centerX + 3, centerY + 3, color);
             }
-        } else {
-            // All marker types share an edge arrow and label outside the view.
-            drawEdgeArrow(context, centerX, centerY, width, height, color);
-            if (item && itemStack != null && !itemStack.isEmpty()) {
-                context.drawItem(itemStack, centerX - 8, centerY - 8);
-            }
+            labelY = entity && projection.onScreen() ? centerY - textRenderer.fontHeight : centerY + 9;
+            if (labelY + textRenderer.fontHeight + 2 > height) labelY = centerY - textRenderer.fontHeight - 8;
         }
-
-        int labelY = (entity || item) && projection.onScreen()
-                ? centerY - textRenderer.fontHeight - (item ? 10 : 0)
-                : centerY + 9;
-        if (labelY + textRenderer.fontHeight + 2 > height) labelY = centerY - textRenderer.fontHeight - 8;
+        labelCenterX = Math.max(labelHalfWidth, Math.min(width - labelHalfWidth, labelCenterX));
         labelY = Math.max(2, Math.min(height - textRenderer.fontHeight - 2, labelY));
 
         context.fill(
-                labelCenterX - labelWidth / 2 - 4,
+                labelCenterX - labelHalfWidth,
                 labelY - 2,
-                labelCenterX + labelWidth / 2 + 4,
+                labelCenterX + labelHalfWidth,
                 labelY + textRenderer.fontHeight + 2,
                 LABEL_BACKGROUND
         );

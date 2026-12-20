@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -60,15 +61,79 @@ class PingManagerTest {
     }
 
     @Test
-    void itemMarkersTargetTheirContainerSlot() {
+    void itemMarkersDistinguishAReplacementItemInTheSameSlot() {
         UUID senderId = UUID.fromString("11111111-0000-0000-0000-000000000000");
         PingMarker first = itemPing(senderId, 2, "minecraft:diamond");
         PingMarker sameSlot = itemPing(senderId, 2, "minecraft:stone");
         PingMarker otherSlot = itemPing(senderId, 3, "minecraft:diamond");
 
         assertTrue(first.targetsSameObject(sameSlot));
-        assertTrue(first.isSamePing(sameSlot));
+        assertFalse(first.isSamePing(sameSlot));
         assertFalse(first.targetsSameObject(otherSlot));
+        assertTrue(first.isSamePing(itemPing(senderId, 2, "minecraft:diamond")));
+    }
+
+    @Test
+    void clickingTheMarkedItemAgainCancelsLocallyAndForOtherPlayers() {
+        UUID sender = UUID.fromString("11111111-0000-0000-0000-000000000000");
+        UUID teammate = UUID.fromString("22222222-0000-0000-0000-000000000000");
+        PingMarker item = itemPing(sender, 2, "minecraft:diamond");
+        PingMarker other = itemPing(teammate, 2, "minecraft:diamond");
+        PingManager.put(other);
+
+        String ping = PingManager.prepareLocalPing(item);
+        assertSame(item, PingManager.get(sender));
+        PingMarker smallerStack = new PingMarker(sender, "Alice", OVERWORLD, PingMarker.Type.ITEM,
+                item.blockPosition(), null, item.itemId(), 1, item.slotIndex());
+        String cancel = PingManager.prepareLocalPing(smallerStack);
+        assertEquals(PingProtocol.cancel(sender), cancel);
+        assertNull(PingManager.get(sender));
+        assertSame(other, PingManager.get(teammate));
+
+        PingMessageRouter.Result original = PingMessageRouter.receiveGame("<Alice> " + ping);
+        PingMessageRouter.Result cancelled = PingMessageRouter.receiveChat(cancel, cancel, sender, "Alice");
+        assertFalse(cancelled.allowDisplay());
+        PingManager.applyReceived(original, sender);
+        assertNull(PingManager.get(sender), "A late echo must not restore the cancelled item");
+
+        PingManager.applyReceived(original, teammate);
+        assertEquals(item, PingManager.get(sender));
+        PingManager.applyReceived(cancelled, teammate);
+        assertNull(PingManager.get(sender));
+        assertSame(other, PingManager.get(teammate));
+    }
+
+    @Test
+    void clickingAnotherItemSlotOrContainerReplacesThePreviousPing() {
+        UUID sender = UUID.fromString("11111111-0000-0000-0000-000000000000");
+        PingMarker stone = itemPing(sender, 2, "minecraft:stone");
+        PingMarker nextSlot = itemPing(sender, 3, "minecraft:stone");
+        PingMarker nextContainer = new PingMarker(sender, "Alice", OVERWORLD, PingMarker.Type.ITEM,
+                nextSlot.blockPosition().add(1, 0, 0), null, nextSlot.itemId(), 3, 3);
+        PingManager.prepareLocalPing(itemPing(sender, 2, "minecraft:diamond"));
+        for (PingMarker replacement : new PingMarker[]{stone, nextSlot, nextContainer}) {
+            String message = PingManager.prepareLocalPing(replacement);
+            assertEquals(replacement, PingMessageRouter.receiveGame(message).marker());
+            assertSame(replacement, PingManager.get(sender));
+            assertEquals(1, PingManager.markers().size());
+        }
+    }
+
+    @Test
+    void switchingFromAnItemKeepsTheExistingWorldPingCancellationRules() {
+        UUID sender = UUID.fromString("11111111-0000-0000-0000-000000000000");
+        PingMarker item = itemPing(sender, 2, "minecraft:diamond");
+        PingManager.prepareLocalPing(item);
+        PingMarker block = blockPing(sender, PingMarker.Type.BLOCK, item.blockPosition());
+        PingManager.prepareLocalPing(block);
+        PingManager.prepareLocalPing(block);
+        assertSame(block, PingManager.get(sender), "Ordinary pings require a crosshair hit to cancel");
+
+        PingMarker highlight = blockPing(sender, PingMarker.Type.BLOCK_HIGHLIGHT, item.blockPosition());
+        PingManager.prepareLocalPing(highlight);
+        assertSame(highlight, PingManager.get(sender));
+        assertEquals(PingProtocol.cancel(sender), PingManager.prepareLocalPing(highlight));
+        assertNull(PingManager.get(sender));
     }
 
     private static PingMarker entityPing(String senderId, String name) {

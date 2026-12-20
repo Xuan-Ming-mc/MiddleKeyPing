@@ -75,7 +75,8 @@ public record PingMarker(
     }
 
     public boolean isSamePing(PingMarker other) {
-        return other != null && type == other.type && targetsSameObject(other);
+        return other != null && type == other.type && targetsSameObject(other)
+                && (type != Type.ITEM || itemId.equals(other.itemId));
     }
 
     public ItemStack itemStack() {
